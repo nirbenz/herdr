@@ -64,6 +64,7 @@ impl ClientShellState {
 
     pub(super) fn focus_visible_notification(&mut self, outcome: &mut ClientShellInput) {
         let Some(notification) = self.visible_notification.as_ref() else {
+            self.return_from_notification_jump(outcome);
             return;
         };
         if notification.event.pane_id.is_some()
@@ -83,14 +84,55 @@ impl ClientShellState {
         let Some(pane_id) = notification.event.pane_id else {
             return;
         };
-        if notification.endpoint_id == self.active_endpoint_id {
+        self.record_notification_jump((notification.endpoint_id.clone(), pane_id.clone()));
+        self.focus_endpoint_pane(notification.endpoint_id, pane_id, outcome);
+    }
+
+    fn focused_endpoint_pane(&self) -> Option<(ClientEndpointId, String)> {
+        let pane_id = self.snapshot.as_deref()?.focused_pane_id.clone()?;
+        Some((self.active_endpoint_id.clone(), pane_id))
+    }
+
+    fn record_notification_jump(&mut self, target: (ClientEndpointId, String)) {
+        let Some(here) = self.focused_endpoint_pane() else {
+            self.notification_jump = None;
+            return;
+        };
+        // Jumping on from one notification's pane to the next keeps the first
+        // origin, so going back after a run of agents lands where it started.
+        let origin = match self.notification_jump.take() {
+            Some(jump) if jump.target == here => jump.origin,
+            _ => here,
+        };
+        self.notification_jump = Some(NotificationJump { origin, target });
+    }
+
+    /// Go back from a notification jump, while focus is still on its pane.
+    fn return_from_notification_jump(&mut self, outcome: &mut ClientShellInput) {
+        let Some(jump) = self.notification_jump.take() else {
+            return;
+        };
+        if self.focused_endpoint_pane().as_ref() != Some(&jump.target) {
+            return;
+        }
+        let (endpoint_id, pane_id) = jump.origin;
+        self.focus_endpoint_pane(endpoint_id, pane_id, outcome);
+    }
+
+    fn focus_endpoint_pane(
+        &mut self,
+        endpoint_id: ClientEndpointId,
+        pane_id: String,
+        outcome: &mut ClientShellInput,
+    ) {
+        if endpoint_id == self.active_endpoint_id {
             self.push_endpoint_method(
                 crate::api::schema::Method::PaneFocus(crate::api::schema::PaneTarget { pane_id }),
                 outcome,
             );
-        } else if self.endpoint_is_online(&notification.endpoint_id) {
+        } else if self.endpoint_is_online(&endpoint_id) {
             outcome.actions.push(ClientShellAction::ActivateEndpoint {
-                endpoint_id: notification.endpoint_id,
+                endpoint_id,
                 target: Some(ClientEndpointFocusTarget::Pane(pane_id)),
             });
         }

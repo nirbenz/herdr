@@ -745,6 +745,13 @@ pub(super) struct ClientPendingNotification {
     pub(super) validate_state: bool,
 }
 
+/// The last jump to a notification's pane, so the same key can go back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct NotificationJump {
+    pub(super) origin: (ClientEndpointId, String),
+    pub(super) target: (ClientEndpointId, String),
+}
+
 pub(super) struct ClientVisibleNotification {
     pub(super) endpoint_id: ClientEndpointId,
     pub(super) event: SemanticNotification,
@@ -908,6 +915,7 @@ pub(crate) struct ClientShellState {
     pub(super) reveal_navigation_workspace: bool,
     pub(super) overlay: Option<ClientShellOverlay>,
     pub(super) previous_pane_id: Option<String>,
+    pub(super) notification_jump: Option<NotificationJump>,
     pub(super) pane_mouse_gesture: Option<ClientPaneMouseGesture>,
     pub(super) link_hover: Option<super::link_hover::LinkHover>,
     pub(super) url_click_consumes_until_up: bool,
@@ -1083,6 +1091,7 @@ impl ClientShellState {
             reveal_navigation_workspace: false,
             overlay,
             previous_pane_id: None,
+            notification_jump: None,
             pane_mouse_gesture: None,
             link_hover: None,
             url_click_consumes_until_up: false,

@@ -4,8 +4,8 @@ Personal build of [herdr](https://github.com/herdrdev/herdr). Upstream does not
 accept unsolicited pull requests (see `CONTRIBUTING.md`), so nothing here is
 meant to go upstream.
 
-The maintained branch is `custom/herdr`: the latest upstream release tag plus
-the fork commits on top. `master` mirrors upstream and is never committed to.
+The maintained branch is `custom/herdr`: upstream `master` merged in, plus the
+fork commits. `master` mirrors upstream and is never committed to.
 
 ## Sidebar tab tree
 
@@ -37,6 +37,23 @@ already sends. Most of it lives in `src/client/shell/sidebar_tabs.rs`, with
 small hooks in the two sidebar renderers, mouse handling and workspace
 navigation.
 
+## Notification key goes back
+
+`open_notification_target` (`prefix+o` by default) still jumps to the pane of
+the notification popup on screen. With no popup showing, pressing it again
+goes back to the pane focused before the jump, so one key visits an agent that
+needs you and returns.
+
+- The way back only holds while focus stays on the pane the key jumped to.
+  Moving elsewhere drops it.
+- Jumping again from that pane, to the next popup, keeps the first origin, so
+  after a run of agents the key goes back to where it all started.
+- A popup on screen always wins over going back.
+
+Client-side only, in `src/client/shell/notification_policy.rs`
+(`focus_visible_notification`), with tests in
+`src/client/shell/tests/notification_jump.rs`.
+
 ## Build and install
 
 Needs the Rust toolchain from `rust-toolchain.toml` and Zig 0.16.0.
@@ -56,17 +73,21 @@ and agent sessions are restored.
 
 ## Syncing with upstream
 
-Rebase the fork commits onto each new release tag:
+Merge upstream `master` into the fork branch:
 
 ```sh
 git fetch upstream --tags
-git rebase --onto vX.Y.Z vPREVIOUS custom/herdr
-mise exec zig@0.16.0 cargo-nextest -- cargo nextest run --locked -E 'test(sidebar_tabs)'
+git merge upstream/master
+mise exec zig@0.16.0 cargo-nextest -- cargo nextest run --locked -E 'test(sidebar_tabs) | test(notification)'
 mise exec zig@0.16.0 -- cargo clippy --all-targets --locked -- -D warnings
 python3 scripts/config_reference_check.py
-git push --force-with-lease origin custom/herdr
+git push origin custom/herdr
 ```
+
+Upstream release branches cherry-pick fixes from `master`, so a merge can
+conflict in files the fork never touched. Take upstream's side there.
 
 Conflicts, when they happen, are in the hook sites: `sidebar.rs` and
 `endpoint_sidebar.rs` (row heights and the workspace render loop),
-`workspace_navigation.rs` (target list), and `composition.rs` (render state).
+`workspace_navigation.rs` (target list), `composition.rs` (render state) and
+`notification_policy.rs` (the notification key).
