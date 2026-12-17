@@ -12,6 +12,9 @@ use crate::workspace::NewPane;
 
 use super::responses::{encode_error, encode_success};
 
+// Fork: in-place layout.apply over live panes.
+mod in_place;
+
 const MAX_LAYOUT_PANES: usize = 24;
 const MAX_LAYOUT_DEPTH: usize = 16;
 
@@ -32,6 +35,9 @@ impl App {
     }
 
     pub(super) fn handle_layout_apply(&mut self, id: String, params: LayoutApplyParams) -> String {
+        if let Some(response) = self.apply_layout_in_place(&id, &params) {
+            return response;
+        }
         let replace_target = match params.tab_id.as_deref() {
             Some(tab_id) => match self.parse_tab_id(tab_id) {
                 Some(target) => Some(target),

@@ -54,6 +54,28 @@ Client-side only, in `src/client/shell/notification_policy.rs`
 (`focus_visible_notification`), with tests in
 `src/client/shell/tests/notification_jump.rs`.
 
+## Rearrange a tab in place
+
+`layout.apply` with a `tab_id` whose leaves carry `pane_id`s rearranges that
+tab's live panes into the given tree, instead of building a fresh tab of new
+shells. The tab id, pane ids, processes and scrollback stay.
+
+- The leaves must name every pane of the tab exactly once. Anything else is
+  `invalid_layout`, and nothing changes or spawns.
+- Only `pane_id` and `label` of a leaf are used; `cwd`, `command` and `env`
+  describe the live pane and are ignored, so an exported tree applies as-is.
+- Focus stays where it was. `tab_label` and `focus` are ignored.
+- The request may also name the tab's `workspace_id`. Upstream rejects
+  `tab_id` with `workspace_id` before touching anything, so a client that sends
+  both gets an error from an upstream server, or one started before this
+  build, instead of every pane restarting. dev-cockpit's `even-splits.py`
+  (prefix+=) always sends both.
+
+Server-side, in `src/app/api/layouts/in_place.rs`, with two hooks: the early
+return in `handle_layout_apply` (`layouts.rs`), and `LayoutApply` in
+`public_request_may_change_geometry` (`server/headless/client_views.rs`) so the
+moved panes' PTYs get resized.
+
 ## Build and install
 
 Needs the Rust toolchain from `rust-toolchain.toml` and Zig 0.16.0.
@@ -78,7 +100,7 @@ Merge upstream `master` into the fork branch:
 ```sh
 git fetch upstream --tags
 git merge upstream/master
-mise exec zig@0.16.0 cargo-nextest -- cargo nextest run --locked -E 'test(sidebar_tabs) | test(notification)'
+mise exec zig@0.16.0 cargo-nextest -- cargo nextest run --locked -E 'test(sidebar_tabs) | test(notification) | test(/layouts::/)'
 mise exec zig@0.16.0 -- cargo clippy --all-targets --locked -- -D warnings
 python3 scripts/config_reference_check.py
 git push origin custom/herdr
@@ -90,4 +112,5 @@ conflict in files the fork never touched. Take upstream's side there.
 Conflicts, when they happen, are in the hook sites: `sidebar.rs` and
 `endpoint_sidebar.rs` (row heights and the workspace render loop),
 `workspace_navigation.rs` (target list), `composition.rs` (render state) and
-`notification_policy.rs` (the notification key).
+`notification_policy.rs` (the notification key), `layouts.rs` and
+`client_views.rs` (in-place layout.apply).
