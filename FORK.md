@@ -49,6 +49,9 @@ needs you and returns.
 - Jumping again from that pane, to the next popup, keeps the first origin, so
   after a run of agents the key goes back to where it all started.
 - A popup on screen always wins over going back.
+- With no popup, the key walks blocked agents on this machine, the one blocked
+  longest first, skipping panes this run already visited (popup targets
+  included). Once none are left, it goes back to the origin.
 
 Client-side only, in `src/client/shell/notification_policy.rs`
 (`focus_visible_notification`), with tests in

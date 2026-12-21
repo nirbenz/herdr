@@ -750,6 +750,8 @@ pub(super) struct ClientPendingNotification {
 pub(super) struct NotificationJump {
     pub(super) origin: (ClientEndpointId, String),
     pub(super) target: (ClientEndpointId, String),
+    /// Panes this run already visited, so blocked agents are each seen once.
+    pub(super) visited: Vec<(ClientEndpointId, String)>,
 }
 
 pub(super) struct ClientVisibleNotification {
