@@ -62,8 +62,16 @@ impl ClientShellState {
         true
     }
 
+    /// One key walks what waits on you: the popup on screen (and the queue
+    /// behind it), then blocked agents oldest first, then back to the start.
     pub(super) fn focus_visible_notification(&mut self, outcome: &mut ClientShellInput) {
         let Some(notification) = self.visible_notification.as_ref() else {
+            if let Some(target) = self.next_blocked_agent() {
+                self.record_notification_jump(target.clone());
+                let (endpoint_id, pane_id) = target;
+                self.focus_endpoint_pane(endpoint_id, pane_id, outcome);
+                return;
+            }
             self.return_from_notification_jump(outcome);
             return;
         };
@@ -93,6 +101,37 @@ impl ClientShellState {
         Some((self.active_endpoint_id.clone(), pane_id))
     }
 
+    /// The run in progress: a jump whose target still has focus.
+    fn current_notification_jump(&self) -> Option<&NotificationJump> {
+        let here = self.focused_endpoint_pane()?;
+        self.notification_jump
+            .as_ref()
+            .filter(|jump| jump.target == here)
+    }
+
+    /// The longest-blocked agent on this machine that the run has not visited.
+    fn next_blocked_agent(&self) -> Option<(ClientEndpointId, String)> {
+        let snapshot = self.snapshot.as_deref()?;
+        let here = self.focused_endpoint_pane()?;
+        let visited = self
+            .current_notification_jump()
+            .map(|jump| jump.visited.as_slice())
+            .unwrap_or_default();
+        snapshot
+            .agents
+            .iter()
+            .filter(|agent| agent.agent_status == crate::api::schema::AgentStatus::Blocked)
+            .map(|agent| {
+                (
+                    agent.state_change_seq,
+                    (self.active_endpoint_id.clone(), agent.pane_id.clone()),
+                )
+            })
+            .filter(|(_, pane)| pane != &here && !visited.contains(pane))
+            .min_by_key(|(seq, _)| *seq)
+            .map(|(_, pane)| pane)
+    }
+
     fn record_notification_jump(&mut self, target: (ClientEndpointId, String)) {
         let Some(here) = self.focused_endpoint_pane() else {
             self.notification_jump = None;
@@ -100,11 +139,16 @@ impl ClientShellState {
         };
         // Jumping on from one notification's pane to the next keeps the first
         // origin, so going back after a run of agents lands where it started.
-        let origin = match self.notification_jump.take() {
-            Some(jump) if jump.target == here => jump.origin,
-            _ => here,
+        let (origin, mut visited) = match self.notification_jump.take() {
+            Some(jump) if jump.target == here => (jump.origin, jump.visited),
+            _ => (here.clone(), vec![here]),
         };
-        self.notification_jump = Some(NotificationJump { origin, target });
+        visited.push(target.clone());
+        self.notification_jump = Some(NotificationJump {
+            origin,
+            target,
+            visited,
+        });
     }
 
     /// Go back from a notification jump, while focus is still on its pane.

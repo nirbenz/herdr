@@ -327,6 +327,8 @@ pub(super) fn render_agent_row(
     let palette = &config.palette;
     let row_style = if row.focused {
         Style::default().bg(palette.active_row_bg)
+    } else if row.status == crate::api::schema::AgentStatus::Blocked {
+        Style::default().bg(blocked_row_bg(palette.red))
     } else {
         Style::default()
     };
@@ -373,6 +375,16 @@ pub(super) fn render_agent_row(
     }
 }
 
+/// A dark shade of the theme's red, so a blocked agent's row stands out.
+fn blocked_row_bg(red: ratatui::style::Color) -> ratatui::style::Color {
+    use ratatui::style::Color;
+    let shade = |channel: u8| (u16::from(channel) * 2 / 5) as u8;
+    match red {
+        Color::Rgb(r, g, b) => Color::Rgb(shade(r), shade(g), shade(b)),
+        _ => Color::Rgb(95, 0, 0),
+    }
+}
+
 fn put_text(buffer: &mut Buffer, x: u16, y: u16, width: u16, text: &str, style: Style) {
     for (offset, character) in text.chars().take(width as usize).enumerate() {
         if let Some(cell) = buffer.cell_mut((x + offset as u16, y)) {
@@ -392,5 +404,39 @@ fn sidebar_status_text(status: crate::api::schema::AgentStatus) -> &'static str 
         AgentStatus::Done => "done",
         AgentStatus::Working => "working",
         AgentStatus::Idle | AgentStatus::Unknown => "idle",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::schema::AgentStatus;
+
+    fn row_bg(status: AgentStatus, focused: bool) -> ratatui::style::Color {
+        let config = ClientShellConfig::from_config(&crate::config::Config::default());
+        let rect = Rect::new(0, 0, 20, 1);
+        let mut buffer = Buffer::empty(rect);
+        let row = AgentRow {
+            pane_id: "pane_1".into(),
+            status,
+            focused,
+            rows: Vec::new(),
+        };
+        render_agent_row(&mut buffer, rect, &row, &config);
+        buffer[(10, 0)].bg
+    }
+
+    #[test]
+    fn blocked_rows_get_a_red_tint_unless_focused() {
+        let palette = ClientShellConfig::from_config(&crate::config::Config::default()).palette;
+        assert_eq!(
+            row_bg(AgentStatus::Blocked, false),
+            blocked_row_bg(palette.red)
+        );
+        assert_ne!(
+            row_bg(AgentStatus::Working, false),
+            blocked_row_bg(palette.red)
+        );
+        assert_eq!(row_bg(AgentStatus::Blocked, true), palette.active_row_bg);
     }
 }

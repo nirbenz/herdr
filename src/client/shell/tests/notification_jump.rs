@@ -1,7 +1,7 @@
 use super::*;
 use crate::api::schema::Method;
 
-fn blocked_agent(pane_id: &str) -> ClientShellAgent {
+fn agent(pane_id: &str, agent_status: AgentStatus, state_change_seq: u64) -> ClientShellAgent {
     ClientShellAgent {
         pane_id: pane_id.into(),
         workspace_id: "ws_2".into(),
@@ -12,23 +12,31 @@ fn blocked_agent(pane_id: &str) -> ClientShellAgent {
         title: None,
         terminal_title: None,
         terminal_title_stripped: None,
-        agent_status: AgentStatus::Blocked,
-        state_change_seq: 1,
+        agent_status,
+        state_change_seq,
         state_labels: Vec::new(),
         tokens: Vec::new(),
         focused: false,
     }
 }
 
-fn jump_state() -> ClientShellState {
+fn jump_state_with(agents: Vec<ClientShellAgent>) -> ClientShellState {
     let mut config = ClientShellConfig::from_config(&Config::default());
     config.toast_delivery = crate::config::ToastDelivery::Herdr;
     config.toast_delay_seconds = 0;
     let mut state = ClientShellState::new(config);
     let mut projected = snapshot();
-    projected.agents = vec![blocked_agent("pane_2"), blocked_agent("pane_3")];
+    projected.agents = agents;
     state.set_snapshot(Box::new(projected));
     state
+}
+
+/// Agents that do not wait on you, so only popups drive the key.
+fn jump_state() -> ClientShellState {
+    jump_state_with(vec![
+        agent("pane_2", AgentStatus::Working, 1),
+        agent("pane_3", AgentStatus::Working, 2),
+    ])
 }
 
 fn notify(state: &mut ClientShellState, pane_id: &str) {
@@ -107,4 +115,41 @@ fn chained_jumps_return_to_the_first_origin() {
     focus(&mut state, "pane_3");
 
     assert_eq!(press(&mut state).as_deref(), Some("pane_1"));
+}
+
+#[test]
+fn without_a_popup_blocked_agents_are_walked_oldest_first_then_back() {
+    let mut state = jump_state_with(vec![
+        agent("pane_2", AgentStatus::Blocked, 5),
+        agent("pane_3", AgentStatus::Blocked, 2),
+        agent("pane_4", AgentStatus::Working, 1),
+    ]);
+    assert_eq!(press(&mut state).as_deref(), Some("pane_3"));
+    focus(&mut state, "pane_3");
+    assert_eq!(press(&mut state).as_deref(), Some("pane_2"));
+    focus(&mut state, "pane_2");
+
+    assert_eq!(press(&mut state).as_deref(), Some("pane_1"));
+}
+
+#[test]
+fn popups_come_before_blocked_agents_and_are_not_visited_twice() {
+    let mut state = jump_state_with(vec![
+        agent("pane_2", AgentStatus::Blocked, 1),
+        agent("pane_3", AgentStatus::Blocked, 2),
+    ]);
+    notify(&mut state, "pane_3");
+    assert_eq!(press(&mut state).as_deref(), Some("pane_3"));
+    focus(&mut state, "pane_3");
+    assert_eq!(press(&mut state).as_deref(), Some("pane_2"));
+    focus(&mut state, "pane_2");
+
+    assert_eq!(press(&mut state).as_deref(), Some("pane_1"));
+}
+
+#[test]
+fn a_blocked_agent_that_has_focus_is_not_a_target() {
+    let mut state = jump_state_with(vec![agent("pane_1", AgentStatus::Blocked, 1)]);
+
+    assert_eq!(press(&mut state), None);
 }

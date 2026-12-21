@@ -49,10 +49,21 @@ needs you and returns.
 - Jumping again from that pane, to the next popup, keeps the first origin, so
   after a run of agents the key goes back to where it all started.
 - A popup on screen always wins over going back.
+- With no popup, the key walks blocked agents on this machine, the one blocked
+  longest first, skipping panes this run already visited (popup targets
+  included). Once none are left, it goes back to the origin.
 
 Client-side only, in `src/client/shell/notification_policy.rs`
 (`focus_visible_notification`), with tests in
 `src/client/shell/tests/notification_jump.rs`.
+
+## Blocked agent rows stand out
+
+In the agents sidebar, an agent blocked on you gets a dark red row background
+(a shade of the theme's red), so it is visible without reading the glyphs. The
+focused row keeps `active_row_bg`.
+
+Client-side only, in `render_agent_row` (`src/client/shell/agent_sidebar.rs`).
 
 ## Rearrange a tab in place
 
