@@ -57,6 +57,14 @@ Client-side only, in `src/client/shell/notification_policy.rs`
 (`focus_visible_notification`), with tests in
 `src/client/shell/tests/notification_jump.rs`.
 
+## Blocked agent rows stand out
+
+In the agents sidebar, an agent blocked on you gets a dark red row background
+(a shade of the theme's red), so it is visible without reading the glyphs. The
+focused row keeps `active_row_bg`.
+
+Client-side only, in `render_agent_row` (`src/client/shell/agent_sidebar.rs`).
+
 ## Rearrange a tab in place
 
 `layout.apply` with a `tab_id` whose leaves carry `pane_id`s rearranges that
